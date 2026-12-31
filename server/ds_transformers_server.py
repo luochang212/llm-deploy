@@ -23,6 +23,11 @@ from fastapi.security import HTTPBearer
 from fastapi.responses import StreamingResponse
 from contextlib import asynccontextmanager
 
+if __package__:
+    from .completion_stream import completion_events
+else:
+    from completion_stream import completion_events
+
 
 # 配置 API 密钥
 API_KEY = "token-abc123456"
@@ -123,12 +128,7 @@ def model_infr(message: str, tokenizer, model, temperature=0.6, max_tokens=8192,
 
 
 def format_prompt(messages) -> list:
-    """仅保留最后一轮 user 的对话"""
-    # 倒序遍历找到最后一个用户消息
-    for message in reversed(messages):
-        if message.role == "user":
-            return [message]
-    return []
+    return [{"role": msg.role, "content": msg.content} for msg in messages]
 
 
 @app.get("/v1/models", dependencies=[Depends(verify_token)])
@@ -151,8 +151,10 @@ async def list_models():
 async def create_chat_completion(request: ChatCompletionRequest):
 
     # 校验
-    if request.n > 1 and not request.stream:
-        raise HTTPException(400, "Only n=1 supported in non-streaming mode")
+    if not request.messages:
+        raise HTTPException(422, "messages cannot be empty")
+    if request.n != 1:
+        raise HTTPException(400, "Only n=1 supported")
     if request.temperature is not None and request.temperature < 0:
         raise HTTPException(400, "Temperature must be ≥ 0")
     if request.top_p is not None and (request.top_p < 0 or request.top_p > 1):
@@ -177,6 +179,9 @@ async def create_chat_completion(request: ChatCompletionRequest):
         answer_content
     ]
     content = "\n".join(lst)
+    if request.stream:
+        return StreamingResponse(completion_events(MODEL_NAME, content.strip()),
+                                 media_type="text/event-stream")
 
     return {
         "id": f"chatcmpl-{str(uuid.uuid4())}",

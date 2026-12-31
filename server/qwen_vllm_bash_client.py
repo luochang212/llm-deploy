@@ -8,7 +8,7 @@ openai_api_key = "token-kcgyrk"
 openai_api_base = "http://localhost:8000/v1"
 
 
-def chat_completion(prompt, model="Qwen/Qwen2.5-7B-Instruct"):
+def chat_completion(prompt, model="Qwen/Qwen2.5-1.5B-Instruct"):
     client = OpenAI(
         api_key=openai_api_key,
         base_url=openai_api_base,

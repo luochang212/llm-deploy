@@ -22,6 +22,11 @@ from fastapi.security import HTTPBearer
 from fastapi.responses import StreamingResponse
 from contextlib import asynccontextmanager
 
+if __package__:
+    from .completion_stream import completion_events
+else:
+    from completion_stream import completion_events
+
 
 # 配置 API 密钥
 API_KEY = "token-abc123456"
@@ -122,13 +127,11 @@ def model_infr(message: str,
     return think_content, answer_content
 
 
-def format_prompt(messages) -> str:
-    """仅保留最后一轮 user 的对话"""
-    # 倒序遍历找到最后一个用户消息
-    for message in reversed(messages):
-        if message.role == "user":
-            return message.content  # 直接返回字符串内容
-    return ""  # 没有用户消息时返回空字符串
+def format_prompt(messages, tokenizer) -> str:
+    return tokenizer.apply_chat_template(
+        [{"role": msg.role, "content": msg.content} for msg in messages],
+        tokenize=False, add_generation_prompt=True
+    )
 
 
 @app.get("/v1/models", dependencies=[Depends(verify_token)])
@@ -155,15 +158,17 @@ async def create_chat_completion(request: ChatCompletionRequest):
     if model_name not in models:
         raise HTTPException(400, f"{model_name} not in {models}")
 
-    if request.n > 1 and not request.stream:
-        raise HTTPException(400, "Only n=1 supported in non-streaming mode")
+    if request.n != 1:
+        raise HTTPException(400, "Only n=1 supported")
     if request.temperature is not None and request.temperature < 0:
         raise HTTPException(400, "Temperature must be ≥ 0")
     if request.top_p is not None and (request.top_p < 0 or request.top_p > 1):
         raise HTTPException(400, "Top_p must be between 0 and 1")
 
     # 模型推理
-    prompt = format_prompt(request.messages)
+    if not request.messages:
+        raise HTTPException(422, "messages cannot be empty")
+    prompt = format_prompt(request.messages, llm_model[model_name].get_tokenizer())
     think_content, answer_content = model_infr(
         message=prompt,
         model=llm_model[model_name],
@@ -180,6 +185,10 @@ async def create_chat_completion(request: ChatCompletionRequest):
         answer_content
     ]
     content = "\n".join(lst)
+    if request.stream:
+        # The synchronous vLLM engine returns a completed generation.
+        return StreamingResponse(completion_events(model_name, content.strip()),
+                                 media_type="text/event-stream")
 
     return {
         "id": f"chatcmpl-{str(uuid.uuid4())}",

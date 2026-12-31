@@ -7,7 +7,7 @@ conda activate vllm_env
 
 qwen_model_path="../model/Qwen2.5-1.5B-Instruct/"
 vllm serve $qwen_model_path \
-    --served-model-name Qwen/Qwen2.5-7B-Instruct \
+    --served-model-name Qwen/Qwen2.5-1.5B-Instruct \
     --host 0.0.0.0 \
     --port 8000 \
     --gpu-memory-utilization 0.8 \
