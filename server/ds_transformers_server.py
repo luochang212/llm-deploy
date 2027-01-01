@@ -17,7 +17,7 @@ import uuid
 import uvicorn
 
 from typing import List, Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from fastapi import FastAPI, HTTPException, Depends
 from fastapi.security import HTTPBearer
 from fastapi.responses import StreamingResponse
@@ -70,9 +70,9 @@ class ChatMessage(BaseModel):
 
 class ChatCompletionRequest(BaseModel):
     messages: List[ChatMessage]
-    max_tokens: Optional[int] = 8192
-    temperature: Optional[float] = 0.6
-    top_p: Optional[float] = 0.95
+    max_tokens: int = Field(default=8192, gt=0)
+    temperature: float = 0.6
+    top_p: float = 0.95
     n: Optional[int] = 1
     stream: Optional[bool] = False
     stop: Optional[List[str]] = None
@@ -157,7 +157,7 @@ async def create_chat_completion(request: ChatCompletionRequest):
         raise HTTPException(400, "Only n=1 supported")
     if request.temperature is not None and request.temperature < 0:
         raise HTTPException(400, "Temperature must be ≥ 0")
-    if request.top_p is not None and (request.top_p < 0 or request.top_p > 1):
+    if request.top_p is not None and (request.top_p <= 0 or request.top_p > 1):
         raise HTTPException(400, "Top_p must be between 0 and 1")
 
     # 模型推理
